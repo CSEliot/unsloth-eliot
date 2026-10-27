@@ -26,6 +26,7 @@ from studio_mcp.tools import (
     text,
     training,
     video,
+    web,
 )
 
 INSTRUCTIONS = " ".join(
@@ -61,6 +62,7 @@ TOOL_MODULES = (
     library,
     apps,
     cancel,
+    web,
 )
 
 

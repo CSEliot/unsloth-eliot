@@ -33,6 +33,8 @@ ALLOWED_PREFIXES = (
     "/api/hub/download-status",
     "/api/settings/embedding-model",
     "/api/mcp/agent-apps",
+    # Read only: web_extract reads public pages and changes nothing in Unsloth Studio.
+    "/api/web/",
 )
 
 
