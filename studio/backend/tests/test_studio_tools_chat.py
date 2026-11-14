@@ -171,7 +171,8 @@ def test_the_chat_instance_drops_exactly_the_withheld_tools():
     everything = [tool.name for tool in asyncio.run(create_studio_mcp().list_tools())]
     jobs = {"start_training", "export_model", "run_recipe"}
     apps = {"find_app_tools", "use_app_tool"}
-    assert CHAT_WITHHELD == {"chat", "cancel", "plan_load"} | jobs | apps
+    fetch = {"web_extract"}
+    assert CHAT_WITHHELD == {"chat", "cancel", "plan_load"} | jobs | apps | fetch
     assert chat_tool_names() == [name for name in everything if name not in CHAT_WITHHELD]
     assert studio_tools_mcp.chat_tools_mcp() is studio_tools_mcp.chat_tools_mcp()
 
