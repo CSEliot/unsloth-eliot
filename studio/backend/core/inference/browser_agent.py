@@ -1117,27 +1117,6 @@ def _png_size(url: str) -> Optional[tuple[int, int]]:
     return struct.unpack(">II", head[16:24])
 
 
-def action_payload(
-    action_id: str,
-    session_id: Optional[str],
-    request: dict,
-    website_policy: dict,
-    timeout_s: float,
-) -> dict:
-    """The one shape an action travels in, whether it is announced to a chat tab through a stream or
-    to the desktop app's browser panel through the claim route: its id, the session it answers for,
-    the request's own fields, the site policy the tab enforces and how long the asker waits."""
-    return {
-        "id": action_id,
-        "session_id": session_id or "",
-        **request,
-        "allowed_domains": list(website_policy["allowedDomains"]),
-        "blocked_domains": list(website_policy["blockedDomains"]),
-        # The tab drops an unanswered question once this side stops waiting, so a late Allow can't run.
-        "timeout_s": timeout_s,
-    }
-
-
 def execute_browser_tool(
     name: str,
     arguments: dict,
