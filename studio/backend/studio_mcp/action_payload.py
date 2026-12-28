@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from typing import Optional
 
+from utils import network_firewall
+
 
 def action_payload(
     action_id: str,
@@ -23,13 +25,19 @@ def action_payload(
     timeout_s: float,
 ) -> dict:
     """The one shape an action travels in: its id, the session it answers for, the request's own
-    fields, the site policy the tab enforces and how long the asker waits."""
+    fields, the site policy the tab enforces and how long the asker waits.
+
+    The allowed and blocked lists are widened the same way the chat path widens them, so the tab
+    sees one policy whether the action came from a chat or from the claim route."""
     return {
         "id": action_id,
         "session_id": session_id or "",
         **request,
-        "allowed_domains": list(website_policy["allowedDomains"]),
-        "blocked_domains": list(website_policy["blockedDomains"]),
+        "allowed_domains": network_firewall.panel_allowed_domains(website_policy["allowedDomains"]),
+        "blocked_domains": [
+            *website_policy["blockedDomains"],
+            *network_firewall.blocked_domains(),
+        ],
         # The tab drops an unanswered question once this side stops waiting, so a late Allow can't run.
         "timeout_s": timeout_s,
     }
