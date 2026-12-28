@@ -228,8 +228,9 @@ def test_an_accepted_cap_is_never_exceeded_at_the_minimum(client, monkeypatch, m
     body = {"urls": ["https://example.com/a"], "max_chars": max_chars}
     (result,) = client.post(ENDPOINT, json = body).json()["results"]
     assert result["error"] is None
-    # Truncated, so the notice is really in the text being measured.
-    assert result["text"].endswith("chars total)")
+    # Truncated, so the notice (the engine's, or the short mark when the cap cannot hold it) is
+    # really in the text being measured.
+    assert "truncated" in result["text"]
     assert len(result["text"]) <= max_chars, (max_chars, len(result["text"]))
 
 
@@ -271,7 +272,7 @@ def test_the_real_engine_notice_still_fits_the_share(client, monkeypatch, count)
     results = client.post(ENDPOINT, json = {"urls": _urls(count)}).json()["results"]
     for result in results:
         assert result["error"] is None
-        assert result["text"].endswith("chars total)")
+        assert "truncated" in result["text"]
         assert len(result["text"]) <= _share(count)
 
 
@@ -316,7 +317,6 @@ FAILURE_FUNCTIONS = frozenset(
         "_fetch_budget_exceeded",
         "_resolve_with_budget",
         "_validate_and_resolve_host",
-        "_redirect_hop",
     }
 )
 # check_url_access is on the same path (_fetch_page_text returns its reason verbatim) but lives in

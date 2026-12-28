@@ -80,7 +80,9 @@ REFUSED = [
     # A file: address reaches the workspace check upstream added, so the sentence names the workspace.
     ("web_browse", {"url": "file:///etc/passwd"}, "is outside the workspace"),
     ("web_browse", {"url": "ftp://example.com/x"}, "only http/https URLs are allowed."),
-    ("web_browse", {"url": "http://10.0.0.1/"}, "not a public address"),
+    # Upstream now lets a private LAN literal through to the panel (which opens only local origins
+    # the user typed); Studio's own address is still refused here, before the panel sees it.
+    ("web_browse", {"url": "http://127.0.0.1:8888/"}, "is Unsloth's own address"),
     ("web_browse", {"url": ""}, None),
     ("web_browse", {"url": "back"}, 'url must be a full http(s) address'),
     ("embed", {"texts": ["x"], "top_k": 3}, "top_k needs query."),

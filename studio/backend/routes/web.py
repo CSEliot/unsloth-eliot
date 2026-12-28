@@ -49,8 +49,10 @@ def _env_int(name: str, default: int, minimum: int = 1) -> int:
 # longer. Every share is reduced by the longest notice the format can produce: the fixed text plus
 # room for a 20-digit total, far beyond any page that could be fetched. That keeps the returned text
 # inside the share the caller was promised.
-_TRUNCATION_NOTICE = "\n\n... (truncated, {} chars total)"
-TRUNCATION_NOTICE_RESERVE = len(_TRUNCATION_NOTICE.format("9" * 20))
+_TRUNCATION_NOTICE = (
+    '\n\n... (truncated, {} chars total. To read the rest, call web_search again with the same url and "start": {}.)'
+)
+TRUNCATION_NOTICE_RESERVE = len(_TRUNCATION_NOTICE.format("9" * 20, "9" * 20))
 
 # The smallest per-page cap a caller may ask for, here and in the MCP tool (studio_mcp/tools/web.py
 # MIN_EXTRACT_CHARS, which repeats it because a tool module may not import a route module). A cap
@@ -124,6 +126,8 @@ _FAILURE_PREFIXES = (
     "(content exceeds ",
     "(non-text content",
     "(binary content",
+    "(document ",
+    "(start ",
     "(PDF ",
     "(page returned no readable text",
 )
@@ -150,16 +154,36 @@ class ExtractResponse(BaseModel):
     results: list[ExtractPage]
 
 
-def _page_budget(count: int, max_chars: Optional[int]) -> int:
-    """The cap to hand the engine for one page: the caller's cap (or the page cap), further split by
-    the call's total budget, less the truncation notice the engine appends past that cap.
-
-    Never zero. Every accepted value is at least MIN_EXTRACT_PAGE_CHARS, which exceeds the reserve,
-    so the floor only guards a deployment that lowered the page knob by more than the floors allow.
-    """
+def _page_cap(count: int, max_chars: Optional[int]) -> int:
+    """The most characters one page may return: the caller's cap (or the page cap), further split by
+    the call's total budget."""
     share = MAX_EXTRACT_TOTAL_CHARS // max(count, 1)
-    cap = min(max_chars or MAX_EXTRACT_PAGE_CHARS, MAX_EXTRACT_PAGE_CHARS, share)
-    return max(1, cap - TRUNCATION_NOTICE_RESERVE)
+    return min(max_chars or MAX_EXTRACT_PAGE_CHARS, MAX_EXTRACT_PAGE_CHARS, share)
+
+
+def _page_budget(count: int, max_chars: Optional[int]) -> int:
+    """The cap to hand the engine for one page: the page cap, less the truncation notice the engine
+    appends past that cap.
+
+    Never zero. The engine's notice is longer than the smallest accepted cap, so the reserve can
+    exceed the cap; _clip_to_cap then holds the page to what was asked for.
+    """
+    return max(1, _page_cap(count, max_chars) - TRUNCATION_NOTICE_RESERVE)
+
+
+_CUT_MARK = "\n... (truncated)"
+
+
+def _clip_to_cap(text: str, cap: int) -> str:
+    """Hold a page to the cap it was given. The engine appends its (long) read-on notice past the
+    cap it is handed, which for a small cap is most of the answer; the short mark keeps the fact
+    that it was cut while staying inside the cap."""
+    if len(text) <= cap:
+        return text
+    room = cap - len(_CUT_MARK)
+    if room < 1:
+        return text[:cap]
+    return text[:room].rstrip() + _CUT_MARK
 
 
 def _failed(text: str) -> Optional[str]:
@@ -170,7 +194,7 @@ def _failed(text: str) -> Optional[str]:
     return None
 
 
-def _fetch_one(url: str, max_chars: int, slots: threading.BoundedSemaphore) -> dict:
+def _fetch_one(url: str, max_chars: int, slots: threading.BoundedSemaphore, cap: Optional[int] = None) -> dict:
     """One URL on a pool thread, releasing its slot whatever happens. The engine does not raise, but a
     surprise there must not take the whole call down or leak a slot."""
     try:
@@ -183,6 +207,8 @@ def _fetch_one(url: str, max_chars: int, slots: threading.BoundedSemaphore) -> d
     error = _failed(text)
     if error is not None:
         return {"url": url, "text": "", "error": error}
+    if cap is not None:
+        text = _clip_to_cap(text, cap)
     return {"url": url, "text": text, "error": None}
 
 
@@ -201,6 +227,7 @@ async def web_extract(
     """Read up to five URLs as plain text or Markdown. Failures are per URL, in the same 200."""
     urls = request.urls
     budget = _page_budget(len(urls), request.max_chars)
+    cap = _page_cap(len(urls), request.max_chars)
     # One slot per URL for the whole fetch, queued or running, so a burst of calls cannot pile sockets
     # up behind slow sites. All of a call's slots or none of them: a half-admitted call would report
     # errors the caller could not tell from real ones.
@@ -217,7 +244,7 @@ async def web_extract(
     tasks = []
     try:
         for url in urls:
-            tasks.append(loop.run_in_executor(_FETCH_POOL, _fetch_one, url, budget, _FETCH_SLOTS))
+            tasks.append(loop.run_in_executor(_FETCH_POOL, _fetch_one, url, budget, _FETCH_SLOTS, cap))
     except BaseException:
         # No worker will ever release the slots of the URLs that were never submitted.
         for _ in range(held - len(tasks)):

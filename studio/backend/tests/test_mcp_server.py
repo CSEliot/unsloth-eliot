@@ -125,8 +125,8 @@ SCHEMA_FACTS = [
     ("web_extract", "parameters/properties/urls/maxItems", 5),
     # Both schemas refuse a per-page cap under 64: the engine appends its truncation notice past
     # the cap, so a smaller one comes back longer than the caller asked for.
-    ("web_extract", "parameters/properties/max_chars/anyOf/0/minimum", 64),
-    ("web_extract", "parameters/properties/max_chars/anyOf/0/maximum", 16000),
+    ("web_extract", "parameters/properties/max_chars/minimum", 64),
+    ("web_extract", "parameters/properties/max_chars/maximum", 16000),
     # web_browse's address bound is the browser's own (browser_agent._MAX_URL_CHARS), so an
     # over-long address is refused by the schema instead of by the panel's validator.
     ("web_browse", "parameters/properties/url/maxLength", 4096),
